@@ -5,10 +5,7 @@ Arthur Rodrigues Lourenço Soares- 10434424
 Luiz Alberto Silva Mota - 10436776
 
 ## Sobre o Projeto
-Este projeto implementa a Fase 1 do compilador COMPLAC para a linguagem de programação SLAC². Esta etapa contempla a frente de análise do compilador, incluindo:
-- **Analisador Léxico:** Varredura e tokenização.
-- **Analisador Sintático:** Analisador Descendente Recursivo (ASDR) estrito baseado na EBNF oficial.
-- **Tabela de Símbolos:** Registo de identificadores, categorias, tipos e gestão de escopos globais e locais.
+Este projeto implementa a Fase 2 do compilador COMPLAC para a linguagem de programação SLAC². Esta etapa contempla a Análise Semântica e Geração de Código Intermediário para o conjunto de instruções MEPA.
 
 ## Requisitos
 - GCC (Compilador C)

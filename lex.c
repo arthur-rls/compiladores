@@ -41,8 +41,8 @@ buscar_proximo_token:
 
     int i = 0;
 
-    // Identificadores e palavras reservadas (aceita letras e '_')
-    if (isalpha(caractere) || caractere == '_') {
+    // Identificadores e palavras reservadas
+    if (isalpha((unsigned char)caractere) || caractere == '_') {
         while (isalnum(caractere) || caractere == '_') {
             if (i >= 255) {
                 diag_error_msg(linha_atual, "lexico", "Identificador excede o tamanho maximo de 255 caracteres.");
@@ -90,6 +90,19 @@ buscar_proximo_token:
             if (caractere == '\n') {
                 diag_error_msg(linha_inicio, "lexico", "Cadeia de caracteres (string) nao fechada antes do fim da linha.");
             }
+            if (caractere == '\\') {
+                int esc = fgetc(arquivo);
+                if (esc == EOF || esc == '\n') {
+                    diag_error_msg(linha_inicio, "lexico", "Sequencia de escape incompleta na string.");
+                }
+                if (i >= 253) {
+                    diag_error_msg(linha_inicio, "lexico", "Cadeia de caracteres (string) excede 255 caracteres.");
+                }
+                lexema[i++] = '\\';
+                lexema[i++] = (char)esc;
+                caractere = fgetc(arquivo);
+                continue;
+            }
             if (i >= 254) {
                 diag_error_msg(linha_inicio, "lexico", "Cadeia de caracteres (string) excede 255 caracteres.");
             }
@@ -109,7 +122,7 @@ buscar_proximo_token:
         t.categoria = sSTRING;
         return t;
     }
-    // Literal Caractere ('x')
+    // Literal Caractere ('x' ou '\n')
     else if (caractere == '\'') {
         int linha_inicio = linha_atual;
         int ch = fgetc(arquivo);
@@ -118,15 +131,30 @@ buscar_proximo_token:
             diag_error_msg(linha_inicio, "lexico", "Constante caractere vazia ou malformada.");
         }
 
-        int fecha = fgetc(arquivo);
-        if (fecha != '\'') {
-            diag_error_msg(linha_inicio, "lexico", "Constante caractere deve conter exatamente um caractere e fechar com aspas simples (').");
+        if (ch == '\\') {
+            int esc = fgetc(arquivo);
+            if (esc == EOF || esc == '\n') {
+                diag_error_msg(linha_inicio, "lexico", "Sequencia de escape malformada em constante caractere.");
+            }
+            int fecha = fgetc(arquivo);
+            if (fecha != '\'') {
+                diag_error_msg(linha_inicio, "lexico", "Constante caractere deve fechar com aspas simples (').");
+            }
+            lexema[0] = '\'';
+            lexema[1] = '\\';
+            lexema[2] = (char)esc;
+            lexema[3] = '\'';
+            lexema[4] = '\0';
+        } else {
+            int fecha = fgetc(arquivo);
+            if (fecha != '\'') {
+                diag_error_msg(linha_inicio, "lexico", "Constante caractere deve conter exatamente um caractere e fechar com aspas simples (').");
+            }
+            lexema[0] = '\'';
+            lexema[1] = (char)ch;
+            lexema[2] = '\'';
+            lexema[3] = '\0';
         }
-
-        lexema[0] = '\'';
-        lexema[1] = (char)ch;
-        lexema[2] = '\'';
-        lexema[3] = '\0';
 
         t.linha = linha_inicio;
         strcpy(t.lexema, lexema);

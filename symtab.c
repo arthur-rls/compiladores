@@ -9,19 +9,49 @@ static char current_scope[320] = "global";
 static int scope_level = 0;
 static int block_counter = 0;
 
+// Controle de endereçamento MEPA
+static int current_lex_level = 0;   // 0 = global ou main; 1 = func/proc
+static int global_words = 0;        // Total de palavras alocadas em globvars
+static int local_words = 0;         // Total de palavras alocadas na sub-rotina atual (inclui temps)
+static int is_in_main = 0;
+
 void ts_init(void) {
     tabela_head = NULL;
     strcpy(sub_prefix, "global");
     strcpy(current_scope, "global");
     scope_level = 0;
     block_counter = 0;
+    current_lex_level = 0;
+    global_words = 0;
+    local_words = 0;
+    is_in_main = 0;
 }
 
-void symtab_enter_subroutine(const char *prefix, const char *nome) {
+void symtab_enter_subroutine(const char *prefix, const char *nome, int is_main_sub) {
     snprintf(sub_prefix, sizeof(sub_prefix), "%s:%s", prefix, nome);
     snprintf(current_scope, sizeof(current_scope), "%s.locals", sub_prefix);
     scope_level = 1;
     block_counter = 0;
+    is_in_main = is_main_sub;
+    current_lex_level = is_main_sub ? 0 : 1;
+    local_words = 0;
+}
+
+// Calcula offsets negativos dos parâmetros: -(P + 4 - indice)
+void symtab_finalize_params(TSymbol *sub_sym) {
+    if (sub_sym == NULL) return;
+    int P = sub_sym->extra;
+    int idx = P - 1;
+
+    TSymbol *atual = tabela_head;
+    while (atual != NULL && idx >= 0) {
+        if (atual->visivel == 1 && atual->classe == CLASS_PARAM) {
+            atual->nivel_lexico = 1;
+            atual->offset = -(P + 4 - idx);
+            idx--;
+        }
+        atual = atual->next;
+    }
 }
 
 void symtab_enter_block(void) {
@@ -53,10 +83,37 @@ void symtab_exit_subroutine(void) {
     strcpy(current_scope, "global");
     scope_level = 0;
     block_counter = 0;
+    current_lex_level = 0;
+    local_words = 0;
+    is_in_main = 0;
 }
 
 const char* symtab_current_scope(void) {
     return current_scope;
+}
+
+int symtab_get_global_words(void) {
+    return global_words;
+}
+
+int symtab_get_local_words(void) {
+    return local_words;
+}
+
+int symtab_get_current_lex_level(void) {
+    return current_lex_level;
+}
+
+int symtab_alloc_temp(void) {
+    int off = is_in_main ? (global_words + local_words) : local_words;
+    local_words++;
+    return off;
+}
+
+void symtab_free_temp(void) {
+    if (local_words > 0) {
+        local_words--;
+    }
 }
 
 TSymbol* ts_lookup_current_scope(const char *nome) {
@@ -85,7 +142,7 @@ TSymbol* ts_lookup(const char *nome) {
 
 TSymbol* ts_insert(const char *nome, TSymClass classe, TCatToken tipo, int extra, int is_ref) {
     if (ts_lookup_current_scope(nome) != NULL) {
-        return NULL; // Identificador duplicado no mesmo escopo
+        return NULL;
     }
 
     TSymbol *novo = (TSymbol *)malloc(sizeof(TSymbol));
@@ -93,18 +150,37 @@ TSymbol* ts_insert(const char *nome, TSymClass classe, TCatToken tipo, int extra
         return NULL;
     }
 
+    memset(novo, 0, sizeof(TSymbol));
     strncpy(novo->nome, nome, sizeof(novo->nome) - 1);
-    novo->nome[sizeof(novo->nome) - 1] = '\0';
-
     strncpy(novo->scope_name, current_scope, sizeof(novo->scope_name) - 1);
-    novo->scope_name[sizeof(novo->scope_name) - 1] = '\0';
 
     novo->classe = classe;
     novo->tipo = tipo;
     novo->escopo_nivel = scope_level;
+    novo->nivel_lexico = current_lex_level;
     novo->extra = extra;
     novo->is_ref = is_ref;
     novo->visivel = 1;
+
+    // Calcula tamanho em palavras e deslocamento MEPA
+    if (classe == CLASS_VAR || classe == CLASS_VET) {
+        // Vetores ocupam extra + 1 palavras (posição 0 guarda comprimento lógico)
+        int palavras = (classe == CLASS_VET) ? (extra + 1) : 1;
+        if (scope_level == 0) {
+            novo->nivel_lexico = 0;
+            novo->offset = global_words;
+            global_words += palavras;
+        } else if (is_in_main) {
+            novo->nivel_lexico = 0;
+            novo->offset = global_words + local_words;
+            local_words += palavras;
+        } else {
+            novo->nivel_lexico = 1;
+            novo->offset = local_words;
+            local_words += palavras;
+        }
+    }
+
     novo->next = tabela_head;
     tabela_head = novo;
 

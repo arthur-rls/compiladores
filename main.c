@@ -6,29 +6,34 @@
 #include "symtab.h"
 #include "parser.h"
 #include "diag.h"
+#include "gerador.h"
 
 int main(int argc, char *argv[]) {
-    //Processa a linha de comandos
     opts_parse(argc, argv);
     TOptions *opts = opts_get();
 
-    //Inicializa as estruturas da Tabela de Símbolos
     ts_init();
-    //Inicializa o analisador léxico e abre o arquivo
+
     if (!lex_init(opts->filename)) {
-        fprintf(stderr, "ERRO CRÍTICO: Nao foi possivel encontrar ou abrir o ficheiro '%s'\n", opts->filename);
+        fprintf(stderr, "ERRO CRITICO: Nao foi possivel encontrar ou abrir o arquivo '%s'\n", opts->filename);
         return EXIT_FAILURE;
     }
 
-    //Inicializa os ficheiros de log passando os dados da estrutura
     log_init(opts->filename, opts->flag_tokens, opts->flag_symtab, opts->flag_trace);
 
-    printf("A iniciar a compilacao de '%s'...\n", opts->filename);
+    if (!gerador_init(opts->filename)) {
+        fprintf(stderr, "ERRO CRITICO: Nao foi possivel criar o arquivo de saida .mepa\n");
+        log_close();
+        symtab_close();
+        lex_close();
+        return EXIT_FAILURE;
+    }
 
-    //análise sintática
+    printf("Iniciando a compilacao de '%s'...\n", opts->filename);
+
     parser_parse();
 
-    //finaliza os módulos
+    gerador_close(0);
     log_close();
     symtab_close();
     lex_close();

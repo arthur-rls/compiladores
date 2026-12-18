@@ -3,10 +3,7 @@
 
 #include "symtab.h"
 
-// Função principal ASDR
+// Função principal 
 void parser_parse(void);
-
-void parse_expr(void);
-void parse_elem(void);
 
 #endif
